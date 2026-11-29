@@ -3,6 +3,8 @@ pub mod mock;
 pub mod types;
 pub mod interfaces;
 pub mod outside_execution_hash;
+pub mod spending_policy;
+pub(crate) mod constants;
 
 pub use types::{
     OutsideExecution,
@@ -35,15 +37,17 @@ pub mod AA {
     use starknet::account::Call as StarknetCall;
     use super::Call;
     use core::num::traits::Zero;
+    use super::spending_policy::extract_spending_amount;
+    use super::constants::{
+        SRC5_INTERFACE_ID,
+        SRC6_INTERFACE_ID,
+        SNIP9_V2_INTERFACE_ID,
+        ANY_CALLER,
+        DEPLOY_ACCOUNT_V3,
+        QUERY_VERSION_OFFSET
+    };
 
-    const SRC5_INTERFACE_ID: felt252 = 0x3f918d17e5ee77373b56385708f855659a07f75997f365cf87748628532a055;
-    const SRC6_INTERFACE_ID: felt252 = 0x2ceccef7f994940b3962a6c67e0ba4fcd37df7d131417c604f91e03caecc1cd;
-    const SNIP9_V2_INTERFACE_ID: felt252 = 0x1d1144bb2138366ff28d8e9ab57456b1d332ac42196230c3a602003c89872;
-    const ANY_CALLER: felt252 = 0x414e595f43414c4c4552;
-    
-    const DEPLOY_ACCOUNT_V3: felt252 = 3;
-    const QUERY_VERSION_OFFSET: felt252 = 0x100000000000000000000000000000000;
-
+   
     #[starknet::storage_node]
     pub struct PolicyTokenRegistry {
         tokens: Vec<ContractAddress>,
@@ -141,42 +145,6 @@ pub mod AA {
 
         return valid_count;
        }
-    }
-
-    // fn for spending_policies
-    fn extract_spending_amount(call: @Call) -> u256 {
-        let selector = *call.selector;
-    
-        let amount_index = if selector == selector!("transfer") {
-            1
-        } else { assert!(selector == selector!("transfer_from"), "Unsupported spending selector" );
-            2
-        };
-    
-        let calldata = call.calldata;
-    
-        assert!(calldata.len() > amount_index + 1, "Spending: calldata too short");
-    
-        let amount_low: u128 = match (*calldata.at(amount_index)).try_into() {
-            Option::Some(value) => value,
-            Option::None => {
-                panic!("Spending: invalid amount");
-                 0
-            }
-        };
-    
-        let amount_high: u128 = match (*calldata.at(amount_index + 1)).try_into() {
-            Option::Some(value) => value,
-            Option::None => {
-                panic!("Spending: invalid amount");
-                0
-            }
-        };
-    
-        u256 {
-            low: amount_low,
-            high: amount_high
-        }
     }
 
     #[generate_trait]

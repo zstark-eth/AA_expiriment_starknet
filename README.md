@@ -77,8 +77,13 @@ The current structure relevant to the contract and tooling is:
 ```text
 .
 ├── src/
-│   ├── lib.cairo                 # AA contract, types, interfaces, and core logic
-│   └── mock.cairo                # MockERC20 and ReentrancyProbe test contracts
+   │   lib.cairo
+   ├── constants.cairo
+   ├── interfaces.cairo
+   ├── outside_execution_hash.cairo
+   ├── spending_policy.cairo
+   ├── types.cairo
+   └── mock.cairo              # MockERC20 and ReentrancyProbe test contracts
 ├── tests/
 │   ├── aa_test_session_keys.cairo
 │   ├── aa_test_signature.cairo

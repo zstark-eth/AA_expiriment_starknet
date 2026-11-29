@@ -28,7 +28,6 @@ pub mod AA {
     use starknet::get_tx_info;
     use starknet::event::EventEmitter;
     use starknet::SyscallResultTrait;
-   // use starknet::syscalls::call_contract_syscall;
     use starknet::storage::{Map, StoragePathEntry, StoragePointerReadAccess,
     StoragePointerWriteAccess, Vec, MutableVecTrait, VecTrait};
     use super::{ContractAddress, get_caller_address, get_contract_address, get_block_timestamp,

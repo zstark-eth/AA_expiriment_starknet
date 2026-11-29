@@ -196,29 +196,28 @@ function loadSepoliaOwners(): {
 async function waitForSuccessfulTransaction(
   provider: RpcProvider,
   transactionHash: string
-): Promise<void> {
+) {
   const receipt = await provider.waitForTransaction(
     transactionHash
   );
 
-  const executionStatus = (
-    receipt as { execution_status?: string }
-  ).execution_status;
+  const receiptInfo = receipt as unknown as {
+    execution_status?: string;
+    isSuccess?: () => boolean;
+  };
 
-  if (executionStatus === "REVERTED") {
+  const succeeded =
+    typeof receiptInfo.isSuccess === "function"
+      ? receiptInfo.isSuccess()
+      : receiptInfo.execution_status === "SUCCEEDED";
+
+  if (!succeeded) {
     throw new Error(
-      `Invoke transaction reverted: ${JSON.stringify(receipt)}`
+      `Invoke transaction was not successful: ${JSON.stringify(receipt)}`
     );
   }
 
-  if (
-    executionStatus &&
-    executionStatus !== "SUCCEEDED"
-  ) {
-    throw new Error(
-      `Unexpected execution status: ${executionStatus}`
-    );
-  }
+  return receipt;
 }
 
 // ------------------------------------------------------------

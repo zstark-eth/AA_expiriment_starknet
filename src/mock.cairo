@@ -90,8 +90,8 @@ pub mod ReentrancyProbe{
     use super::{ContractAddress};
     use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
     use starknet::account::Call as StarknetCall;
-    use crate::IOutsideExecutionV2SafeDispatcher;
-    use crate::IOutsideExecutionV2SafeDispatcherTrait;
+    use crate::interfaces::IOutsideExecutionV2SafeDispatcher;
+    use crate::interfaces::IOutsideExecutionV2SafeDispatcherTrait;
     
 
 #[storage]

@@ -18,10 +18,10 @@ mod test{
     };
     
     // use aa_experiment::AA;
-    use aa_experiment::IAccountManagementDispatcher;
-    use aa_experiment::IAccountManagementDispatcherTrait;
-    use aa_experiment::IAccountDispatcher;
-    use aa_experiment::IAccountDispatcherTrait;
+    use aa_experiment::interfaces::IAccountManagementDispatcher;
+    use aa_experiment::interfaces::IAccountManagementDispatcherTrait;
+    use aa_experiment::interfaces::IAccountDispatcher;
+    use aa_experiment::interfaces::IAccountDispatcherTrait;
     use aa_experiment::mock::{IMockERC20Dispatcher, IMockERC20DispatcherTrait};
     use aa_experiment::SessionEntrypoint;
     use aa_experiment::Call;

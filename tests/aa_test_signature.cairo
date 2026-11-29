@@ -18,18 +18,18 @@ mod tests{
     
     use starknet::account::Call as StarknetCall;
     use aa_experiment::AA::{hash_outside_execution_message};
-    use aa_experiment::IAccountManagementDispatcher;
-    use aa_experiment::IAccountManagementDispatcherTrait;
-    use aa_experiment::IAccountDispatcher;
-    use aa_experiment::IAccountDispatcherTrait;
-    use aa_experiment::IAccountSafeDispatcher;
-    use aa_experiment::IAccountSafeDispatcherTrait;
-    use aa_experiment::ISRC5Dispatcher;
-    use aa_experiment::ISRC5DispatcherTrait;
-    use aa_experiment::IOutsideExecutionV2Dispatcher;
-    use aa_experiment::IOutsideExecutionV2SafeDispatcher;
-    use aa_experiment::IOutsideExecutionV2SafeDispatcherTrait;
-    use aa_experiment::IOutsideExecutionV2DispatcherTrait;
+    use aa_experiment::interfaces::IAccountManagementDispatcher;
+    use aa_experiment::interfaces::IAccountManagementDispatcherTrait;
+    use aa_experiment::interfaces::IAccountDispatcher;
+    use aa_experiment::interfaces::IAccountDispatcherTrait;
+    use aa_experiment::interfaces::IAccountSafeDispatcher;
+    use aa_experiment::interfaces::IAccountSafeDispatcherTrait;
+    use aa_experiment::interfaces::ISRC5Dispatcher;
+    use aa_experiment::interfaces::ISRC5DispatcherTrait;
+    use aa_experiment::interfaces::IOutsideExecutionV2Dispatcher;
+    use aa_experiment::interfaces::IOutsideExecutionV2SafeDispatcher;
+    use aa_experiment::interfaces::IOutsideExecutionV2SafeDispatcherTrait;
+    use aa_experiment::interfaces::IOutsideExecutionV2DispatcherTrait;
     
     use aa_experiment::SessionEntrypoint;
     use aa_experiment::Call;

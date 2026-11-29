@@ -18,14 +18,15 @@ mod tests{
     };
 
     // use aa_experiment::AA;
-    use aa_experiment::IAccountManagementDispatcher;
-    use aa_experiment::IAccountManagementDispatcherTrait;
-    use aa_experiment::IAccountDispatcher;
-    use aa_experiment::IAccountDispatcherTrait;
-    use aa_experiment::IAccountSafeDispatcher;
-    use aa_experiment::IAccountSafeDispatcherTrait;
-    use aa_experiment::SessionEntrypoint;
-    use aa_experiment::Call;
+   
+    use aa_experiment::interfaces::IAccountManagementDispatcher;
+    use aa_experiment::interfaces::IAccountManagementDispatcherTrait;
+    use aa_experiment::interfaces::IAccountDispatcher;
+    use aa_experiment::interfaces::IAccountDispatcherTrait;
+    use aa_experiment::interfaces::IAccountSafeDispatcher;
+    use aa_experiment::interfaces::IAccountSafeDispatcherTrait;
+    use aa_experiment::types::SessionEntrypoint;
+    use aa_experiment::types::Call;
 
     #[test]
     fn test_deploy_aa() {

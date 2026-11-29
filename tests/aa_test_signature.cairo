@@ -1488,7 +1488,4 @@ mod tests{
         assert!(usdc_dispatcher.balance_of(0x001) == 0, "balance of 0x001 must be 0 after failed transfer");
     }
 
-    
-
-
 }

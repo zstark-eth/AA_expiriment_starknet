@@ -5,6 +5,8 @@ coverage/
 profile/
 .vscode/
 deployment/.env
+deployment/.env.sepolia
 deployment/node_modules/
 .env
 node_modules/
+deployment/sepolia-owner-keys.json

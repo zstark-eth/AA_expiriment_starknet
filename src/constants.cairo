@@ -5,3 +5,4 @@
     
   pub(crate)  const DEPLOY_ACCOUNT_V3: felt252 = 3;
   pub(crate)  const QUERY_VERSION_OFFSET: felt252 = 0x100000000000000000000000000000000;
+  pub(crate)  const MAX_GUARDIANS: u64 = 10;

@@ -5,7 +5,8 @@ use super::types::{
     OutsideExecution,
     SessionEntrypoint,
     SessionKey,
-    SpendingPolicy
+    SpendingPolicy,
+    RecoveryProposal
 };
 
 
@@ -39,9 +40,17 @@ use super::types::{
     pub trait IAccountManagement<TState> {
        fn add_guardian(ref self: TState, address: ContractAddress);
        fn remove_guardian(ref self: TState, address: ContractAddress);
+       fn initiate_recovery(ref self: TState, old_pub_key: felt252, new_pub_key: felt252, new_threshold: u32);
+       fn approve_recovery(ref self: TState, proposal_id: u64);
+       fn cancel_recovery(ref self: TState, proposal_id: u64);
+       fn execute_recovery(ref self: TState, proposal_id: u64);
+       fn get_active_recovery_id(self: @TState) -> u64;
+       fn get_recovery_proposal(self: @TState, proposal_id: u64) -> RecoveryProposal;
+       fn get_guardians_arr(self: @TState) -> Array<ContractAddress>;
+       fn get_recovery_count(self: @TState) -> u64;
+
        fn add_session_key(ref self: TState, key: felt252, expires_at: u64, max_calls: u32, allowed_entrypoints: Array<SessionEntrypoint>);
        fn revoke_session_key(ref self: TState, key: felt252);
-       fn replace_owner(ref self: TState, old_pub_key: felt252, new_pub_key: felt252);
        fn get_session_key(self: @TState, key: felt252) -> SessionKey;
        fn get_allowed_entrypoints(self: @TState, key: felt252) -> Array<SessionEntrypoint>;
        fn get_threshold(self: @TState) -> u32;

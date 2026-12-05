@@ -11,7 +11,14 @@ pub use types::{
     SessionKey,
     SessionEntrypoint,
     SpendingPolicy,
-    Call
+    Call,
+    RecoveryProposal,
+    RecoveryStatus,
+    RecoveryExecuted,
+    RecoveryCancelled,
+    RecoveryProposed,
+    GuardianRemoved,
+    GuardianAdded
 };
 
 pub use interfaces::{
@@ -24,6 +31,7 @@ pub use interfaces::{
 
 #[starknet::contract(account)]
 pub mod AA {
+    use crate::IAccountManagement;
     use super::outside_execution_hash;
     use starknet::get_tx_info;
     use starknet::event::EventEmitter;
@@ -31,7 +39,8 @@ pub mod AA {
     use starknet::storage::{Map, StoragePathEntry, StoragePointerReadAccess,
     StoragePointerWriteAccess, Vec, MutableVecTrait, VecTrait};
     use super::{ContractAddress, get_caller_address, get_contract_address, get_block_timestamp,
-    SessionKey, SessionEntrypoint, SpendingPolicy, OutsideExecution};
+    SessionKey, SessionEntrypoint, SpendingPolicy, OutsideExecution, RecoveryProposal, RecoveryStatus, RecoveryExecuted,
+    RecoveryCancelled, RecoveryProposed, GuardianAdded, GuardianRemoved};
     use core::ecdsa::check_ecdsa_signature;
     use starknet::account::Call as StarknetCall;
     use super::Call;
@@ -43,7 +52,8 @@ pub mod AA {
         SNIP9_V2_INTERFACE_ID,
         ANY_CALLER,
         DEPLOY_ACCOUNT_V3,
-        QUERY_VERSION_OFFSET
+        QUERY_VERSION_OFFSET,
+        MAX_GUARDIANS
     };
 
    
@@ -58,11 +68,15 @@ pub mod AA {
        pub pub_keys_vec: Vec<felt252>,
        pub threshold: u32,
        pub guardians: Map<ContractAddress, bool>,
+       pub guardians_arr: Vec<ContractAddress>,
        pub session_keys: Map<felt252, SessionKey>,
        pub session_entrypoints: Map<(felt252, u32), SessionEntrypoint>,
        pub spending_policies: Map<(felt252, ContractAddress), SpendingPolicy>,
        pub policy_tokens: Map<felt252, PolicyTokenRegistry>,
-       pub outside_nonces: Map<felt252, bool>
+       pub outside_nonces: Map<felt252, bool>,
+       pub recovery_count: u64,
+       pub active_recovery_id: u64,
+       pub recovery_proposals: Map<u64, RecoveryProposal>
     }
 
     #[event]
@@ -70,6 +84,11 @@ pub mod AA {
     enum Event{
         OwnerAdded: OwnerAdded,
         OwnerRemoved: OwnerRemoved,
+        RecoveryProposed: RecoveryProposed,
+        RecoveryExecuted: RecoveryExecuted,
+        RecoveryCancelled: RecoveryCancelled,
+        GuardianRemoved: GuardianRemoved,
+        GuardianAdded: GuardianAdded
     }
 
     #[derive(Drop, starknet::Event)]
@@ -81,6 +100,8 @@ pub mod AA {
     struct OwnerRemoved {
         pub_key: felt252,
     }
+
+
 
     #[constructor]
     fn constructor(ref self: ContractState, pub_keys: Array<felt252>, threshold: u32){
@@ -322,18 +343,51 @@ pub mod AA {
 
     #[generate_trait]
     impl GuardianInternal of GuardianInternalTrait {
+
         fn add_guardian_internal(ref self: ContractState, address: ContractAddress){
             assert!(get_caller_address() == get_contract_address(), "Only self call allowed");
+            assert!(address != Zero::zero(), "Invalid address for guardian");
+            assert!(!self.guardians.entry(address).read(), "Guardian is already exist");
+            assert!(self.guardians_arr.len() < MAX_GUARDIANS, "Guardian limit reached: 10");
             self.guardians.entry(address).write(true);
+            self.guardians_arr.push(address);
+            self.emit(Event::GuardianAdded(GuardianAdded{guardian: address}));
         }
 
-         fn remove_guardian_internal(ref self: ContractState, address: ContractAddress){
+        fn remove_guardian_internal(ref self: ContractState, address: ContractAddress) {
             assert!(get_caller_address() == get_contract_address(), "Only self call allowed");
+            assert!(self.guardians.entry(address).read(), "Not a guardian");
+
+            let recovery_id = self.active_recovery_id.read();
+            if recovery_id != 0{
+                let recovery_proposal = self.recovery_proposals.entry(recovery_id).read();
+                if(recovery_proposal.initiated_by == address){
+                    self.cancel_recovery_internal(recovery_id);
+                }
+            }
+
+            let mut found: Option<u64> = Option::None;
+            for i in 0..self.guardians_arr.len() {
+                if self.guardians_arr.at(i).read() == address {
+                    found = Option::Some(i);
+                    break;
+                }
+            }
+            let index = found.expect('Guardian not found in array');
+            let last_index = self.guardians_arr.len() - 1;
+
+            if index != last_index {
+                let last_guardian = self.guardians_arr.at(last_index).read();
+                self.guardians_arr.at(index).write(last_guardian);
+            }
+
+            let _removed = self.guardians_arr.pop().expect('Guardian array is empty');
             self.guardians.entry(address).write(false);
+         
+            self.emit(Event::GuardianRemoved(GuardianRemoved{guardian: address}));
         }
 
-        fn replace_owner_internal(ref self: ContractState, old_pub_key: felt252, new_pub_key: felt252){
-            assert!(self.guardians.entry(get_caller_address()).read(), "Only guardians can call this fn");
+        fn apply_owner_replacement_internal(ref self: ContractState, old_pub_key: felt252, new_pub_key: felt252){
             assert!(new_pub_key != 0, "New public key cannot be 0");
             assert!(self.public_keys.entry(old_pub_key).read(), "old owner is not on owners");
             assert!(!self.public_keys.entry(new_pub_key).read(), "new_owner is already on owners");
@@ -373,6 +427,109 @@ pub mod AA {
             self.public_keys.entry(new_pub_key).write(true);
             self.emit(OwnerRemoved { pub_key: old_pub_key });
             self.emit(OwnerAdded{pub_key: new_pub_key});
+        }
+
+        fn initiate_recovery_internal(ref self: ContractState, old_pub_key: felt252, new_pub_key: felt252, new_threshold: u32){
+            let owners_len: u32 = self.pub_keys_vec.len().try_into().unwrap();
+            assert!(new_threshold > 0 && new_threshold <= owners_len, "Invalid threshold num");
+            assert!(self.guardians.entry(get_caller_address()).read(), "Only guardians call allowed");
+            assert!(self.active_recovery_id.read() == 0, "Recovery must not be active");   
+            let now = get_block_timestamp();
+            let new_count = self.recovery_count.read()+ 1;
+            if(old_pub_key == 0 && new_pub_key == 0){
+                // only threshold
+                assert!(new_threshold != self.threshold.read(), "New threshold mustn't be equal to old threshold");
+                self.recovery_count.write(new_count);
+                let new_recovery_propolsal = RecoveryProposal { old_pub_key: 0, new_pub_key: 0, old_threshold: self.threshold.read(),
+                new_threshold: new_threshold, initiated_by: get_caller_address(), created_at: now, execute_after: now + 172800, status: RecoveryStatus::Active };
+                self.recovery_proposals.entry(new_count).write(new_recovery_propolsal);
+            }else{
+                // changing pub keys
+                assert!(self.public_keys.entry(old_pub_key).read() && new_pub_key != 0, "old_pub_key doesn't exist");
+                assert!(!self.public_keys.entry(new_pub_key).read() && old_pub_key != 0, "new_pub_key mustn't exist");
+                self.recovery_count.write(new_count);
+                let new_recovery_propolsal = RecoveryProposal { old_pub_key: old_pub_key, new_pub_key: new_pub_key, old_threshold: self.threshold.read(),
+                new_threshold: new_threshold, initiated_by: get_caller_address(), created_at: now, execute_after: now + 172800, status: RecoveryStatus::Active };
+                self.recovery_proposals.entry(new_count).write(new_recovery_propolsal);
+                
+            }
+            self.active_recovery_id.write(new_count);
+            self.emit(Event::RecoveryProposed(RecoveryProposed {
+                proposal_id: new_count,
+                initiated_by: get_caller_address(),
+                old_pub_key: old_pub_key,
+                new_pub_key: new_pub_key,
+                old_threshold: self.threshold.read(),
+                new_threshold: new_threshold,
+                created_at: now,
+                execute_after: now + 172800
+            }));
+        }
+
+        fn apply_recovery_internal(ref self: ContractState, proposal_id: u64){
+            let recovery_proposal = self.recovery_proposals.entry(proposal_id).read();
+            if(recovery_proposal.old_pub_key != 0 || recovery_proposal.new_pub_key != 0){
+                assert!(recovery_proposal.old_pub_key != 0 && recovery_proposal.new_pub_key != 0, "Invalid owner keys");
+                self.apply_owner_replacement_internal(recovery_proposal.old_pub_key, recovery_proposal.new_pub_key);
+            }
+            self.threshold.write(recovery_proposal.new_threshold);
+        }
+
+        fn approve_recovery_internal(ref self: ContractState, proposal_id: u64){
+            assert!(get_caller_address() == get_contract_address(), "Only self call allowed");
+            assert!(proposal_id != 0, "Invalid proposal id");
+            assert!(self.active_recovery_id.read() == proposal_id, "Not the active recovery");
+            assert!(self.recovery_proposals.entry(proposal_id).status.read() == RecoveryStatus::Active, "recovery status must be active");
+            self.apply_recovery_internal(proposal_id);
+            let mut recovery_proposal = self.recovery_proposals.entry(proposal_id).read();
+            recovery_proposal.status = RecoveryStatus::Executed;
+            self.recovery_proposals.entry(proposal_id).write(recovery_proposal);
+            self.active_recovery_id.write(0);
+            self.emit(Event::RecoveryExecuted(RecoveryExecuted{
+                proposal_id: proposal_id,
+                old_pub_key: recovery_proposal.old_pub_key,
+                new_pub_key: recovery_proposal.new_pub_key,
+                old_threshold: recovery_proposal.old_threshold,
+                new_threshold: recovery_proposal.new_threshold,
+                executed_at: get_block_timestamp(),
+                via_timelock: false
+            }));
+        }
+
+        fn cancel_recovery_internal(ref self: ContractState, proposal_id: u64){
+            assert!(get_caller_address() == get_contract_address(), "Only self call allowed");
+            assert!(proposal_id != 0, "Invalid proposal id");
+            assert!(self.active_recovery_id.read() == proposal_id, "Not the active recovery");
+            assert!(self.recovery_proposals.entry(proposal_id).status.read() == RecoveryStatus::Active, "recovery status must be active");
+            let mut recovery_proposal = self.recovery_proposals.entry(proposal_id).read();
+            recovery_proposal.status = RecoveryStatus::Cancelled;
+            self.recovery_proposals.entry(proposal_id).write(recovery_proposal);
+            self.active_recovery_id.write(0);
+            self.emit(Event::RecoveryCancelled(RecoveryCancelled{
+                proposal_id: proposal_id,
+                cancelled_at: get_block_timestamp()
+            }))
+        }
+
+        fn execute_recovery_internal(ref self: ContractState, proposal_id: u64){
+            assert!(proposal_id != 0, "Invalid proposal id");
+            assert!(proposal_id == self.active_recovery_id.read(), "Invalid proposal id");
+            let mut recovery_proposal = self.recovery_proposals.entry(proposal_id).read();
+            assert!(self.recovery_proposals.entry(proposal_id).status.read() == RecoveryStatus::Active, "recovery status must be active");
+            assert!(get_block_timestamp() >= self.recovery_proposals.entry(proposal_id).execute_after.read(), "Invalid time for execute");
+            self.apply_recovery_internal(proposal_id);
+            recovery_proposal.status = RecoveryStatus::Executed;
+            self.recovery_proposals.entry(proposal_id).write(recovery_proposal);
+            self.active_recovery_id.write(0);
+            self.emit(Event::RecoveryExecuted(RecoveryExecuted{
+                proposal_id: proposal_id,
+                old_pub_key: recovery_proposal.old_pub_key,
+                new_pub_key: recovery_proposal.new_pub_key,
+                old_threshold: recovery_proposal.old_threshold,
+                new_threshold: recovery_proposal.new_threshold,
+                executed_at: get_block_timestamp(),
+                via_timelock: true
+            }));
         }
     }
 
@@ -567,8 +724,43 @@ pub mod AA {
             self.remove_guardian_internal(address);
          }
         
-         fn replace_owner(ref self: ContractState, old_pub_key: felt252, new_pub_key: felt252){
-            self.replace_owner_internal(old_pub_key, new_pub_key);
+         fn initiate_recovery(ref self: ContractState, old_pub_key: felt252, new_pub_key: felt252, new_threshold: u32){
+            self.initiate_recovery_internal(old_pub_key, new_pub_key, new_threshold);
+         }
+
+         fn approve_recovery(ref self: ContractState, proposal_id: u64){
+            self.approve_recovery_internal(proposal_id);
+         }
+
+         fn cancel_recovery(ref self: ContractState, proposal_id: u64){
+            self.cancel_recovery(proposal_id);
+         }
+
+         fn execute_recovery(ref self: ContractState, proposal_id: u64){
+            self.execute_recovery_internal(proposal_id);
+         }
+
+         fn get_active_recovery_id(self: @ContractState) -> u64{
+            self.active_recovery_id.read()
+         }
+
+         fn get_recovery_proposal(self: @ContractState, proposal_id: u64) -> RecoveryProposal{
+            assert!(proposal_id != 0, "Invalid proposal id");
+            assert!(proposal_id <= self.recovery_count.read(), "proposal id must be less or equal to recovery count");
+            self.recovery_proposals.entry(proposal_id).read()
+         }
+
+         fn get_guardians_arr(self: @ContractState) -> Array<ContractAddress>{
+            let mut arr = ArrayTrait::new();
+            let len = self.guardians_arr.len();
+            for i in 0..len{
+                arr.append(self.guardians_arr.at(i).read());
+            }
+            return arr;
+         }
+
+         fn get_recovery_count(self: @ContractState) -> u64{
+            self.recovery_count.read()
          }
 
          fn add_session_key(ref self: ContractState, key: felt252, expires_at: u64, max_calls: u32, allowed_entrypoints: Array<SessionEntrypoint>){

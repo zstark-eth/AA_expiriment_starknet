@@ -42,3 +42,68 @@ use starknet::account::Call as StarknetCall;
         pub selector: felt252, // what selector, for exemple - transfer
         pub calldata: Span<felt252> // arguments for selector fn 
     }
+
+#[derive(Drop, PartialEq, Serde, Copy, starknet::Store)]
+    pub enum RecoveryStatus{
+        Active,
+        Executed,
+        #[default]
+        Cancelled
+    }
+
+#[derive(Drop, Serde, Copy, starknet::Store)]
+    pub struct RecoveryProposal{
+        pub old_pub_key: felt252,
+        pub new_pub_key: felt252,
+        pub old_threshold: u32,
+        pub new_threshold: u32,
+        pub initiated_by: ContractAddress,
+        pub created_at: u64,
+        pub execute_after: u64,
+        pub status: RecoveryStatus
+    }
+
+#[derive(Drop, Serde, starknet::Event)]
+    pub struct RecoveryProposed{
+        #[key]
+        pub proposal_id: u64,
+        #[key]
+        pub initiated_by: ContractAddress,
+        pub old_pub_key: felt252,
+        pub new_pub_key: felt252,
+        pub old_threshold: u32,
+        pub new_threshold: u32,
+        pub created_at: u64,
+        pub execute_after: u64
+    }
+
+#[derive(Drop, Serde, Copy, starknet::Event)]
+    pub struct RecoveryExecuted{
+        #[key]
+        pub proposal_id: u64,
+        pub old_pub_key: felt252,
+        pub new_pub_key: felt252,
+        pub old_threshold: u32,
+        pub new_threshold: u32,
+        pub executed_at: u64,
+        pub via_timelock: bool,
+    }
+
+#[derive(Drop, Serde, Copy, starknet::Event)]
+    pub struct RecoveryCancelled{
+        #[key]
+        pub proposal_id: u64,
+        pub cancelled_at: u64
+    }
+
+#[derive(Drop, Serde, Copy, starknet::Event)]
+    pub struct GuardianAdded{
+        #[key]
+        pub guardian: ContractAddress
+    }
+
+#[derive(Drop, Serde, Copy, starknet::Event)]
+    pub struct GuardianRemoved{
+        #[key]
+        pub guardian: ContractAddress
+    }

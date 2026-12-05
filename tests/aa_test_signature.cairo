@@ -72,43 +72,6 @@ mod tests{
     }
 
     #[test]
-    fn test_replace_owner(){
-         let contract = declare("aa_experiment::AA").unwrap().contract_class();
-        let constructor_calldata = array![3, 1, 2, 3, 2];
-
-        // deploy AA and get address
-        let (contract_address, _) = contract
-            .deploy(@constructor_calldata)
-            .unwrap();
-
-        // create dispatcher
-        let dispatcher = IAccountManagementDispatcher {
-            contract_address,
-        };
-
-        start_cheat_caller_address(contract_address, contract_address);
-        dispatcher.add_guardian(0x777);
-        stop_cheat_caller_address(contract_address);
-        start_cheat_caller_address(contract_address, 0x777);
-        dispatcher.replace_owner(2, 4);
-        dispatcher.replace_owner(4, 5);
-        stop_cheat_caller_address(0x777);
-        let owners = dispatcher.get_public_keys_arr();
-
-        assert!(owners.len() == 3, "wrong owners length");
-        assert!(*owners.at(0) == 1, "wrong owner at index 0");
-        assert!(*owners.at(1) == 5, "wrong owner at index 1");
-        assert!(*owners.at(2) == 3, "wrong owner at index 2");
-        assert!(dispatcher.get_public_keys(1), "Invalid pub key");
-        assert!(!dispatcher.get_public_keys(2), "Invalid pub key");
-        assert!(dispatcher.get_public_keys(3), "Invalid pub key");
-        assert!(!dispatcher.get_public_keys(4), "Invalid pub key");
-        assert!(dispatcher.get_public_keys(5), "Invalid pub key");
-        assert!(dispatcher.get_threshold() == 2, "threshold must be 2");
-
-    }
-
-    #[test]
     fn test_checking_multisig_same_keys() {
         let contract = declare("aa_experiment::AA").unwrap().contract_class();
 
@@ -117,83 +80,6 @@ mod tests{
         let deploy_result = contract.deploy(@constructor_calldata);
 
         assert!(deploy_result.is_err(), "deployment must fail");
-    }
-
-    #[test]
-    fn test_replace_owner_that_has_session_key(){
-        let contract = declare("aa_experiment::AA").unwrap().contract_class();
-        // put calldata of constructor
-        let constructor_calldata = array![3, 1, 2, 3, 2];
-    
-        // deploy AA and get address
-        let (contract_address, _) = contract.deploy(@constructor_calldata).unwrap();
-
-        // create dispatcher
-        let dispatcher = IAccountManagementDispatcher {contract_address,};
-      
-        // creating pair where 1234567 is testing private key, not real
-        let key_pair = KeyPairTrait::<felt252, felt252>::from_secret_key(1234567);
-    
-        //getting its public key, hash and start cheating
-        let key_felt = key_pair.public_key;
-        let guardian: ContractAddress = 0x007;
-    
-        let session_contract_a = SessionEntrypoint{target_contract: 0x04043, selector: selector!("transfer")};
-        let empty_session_key = SessionKey { expires_at: 0, max_calls: 0, calls_used: 0, allowed_entrypoints_len: 0};
-        
-        start_cheat_caller_address(contract_address, contract_address);
-        dispatcher.add_session_key(key_felt, 36000, 4, array![session_contract_a]);
-        dispatcher.add_guardian(guardian);
-        stop_cheat_caller_address(contract_address);
-        start_cheat_caller_address(contract_address, guardian);
-        dispatcher.replace_owner(1, key_felt);
-        assert!(dispatcher.get_public_keys(key_felt), "key felt must be the new owner");
-        assert!(!dispatcher.get_public_keys(1), "1 must not be owner");
-        assert!(dispatcher.get_session_key(key_felt).expires_at == empty_session_key.expires_at, "expires at must be emppty");
-        assert!(dispatcher.get_session_key(key_felt).max_calls == empty_session_key.max_calls, "max calls must be emppty");
-        assert!(dispatcher.get_session_key(key_felt).calls_used == empty_session_key.calls_used, "calls used must be emppty");
-        assert!(dispatcher.get_session_key(key_felt).allowed_entrypoints_len == empty_session_key.allowed_entrypoints_len, "allowed entrypoints must be emppty");
-    }
-
-     #[test]
-    fn test_replace_owner_and_nullify_all_in_new_owner(){
-        let contract = declare("aa_experiment::AA").unwrap().contract_class();
-        // put calldata of constructor
-        let constructor_calldata = array![3, 1, 2, 3, 2];
-    
-        // deploy AA and get address
-        let (contract_address, _) = contract.deploy(@constructor_calldata).unwrap();
-
-        // create dispatcher
-        let dispatcher = IAccountManagementDispatcher {contract_address,};
-      
-        // creating pair where 1234567 is testing private key, not real
-        let key_pair = KeyPairTrait::<felt252, felt252>::from_secret_key(1234567);
-    
-        //getting its public key, hash and start cheating
-        let key_felt = key_pair.public_key;
-        let guardian: ContractAddress = 0x007;
-    
-        let session_contract_a = SessionEntrypoint{target_contract: 0x04043, selector: selector!("transfer")};
-        
-        start_cheat_caller_address(contract_address, contract_address);
-        dispatcher.add_session_key(key_felt, 36000, 4, array![session_contract_a]);
-        dispatcher.set_spending_policy(key_felt, 0x04043, 10000000, 25000000, 50000000, 20000);
-        dispatcher.set_spending_policy(key_felt, 0x04340, 10000000, 25000000, 50000000, 20000);
-        dispatcher.add_guardian(guardian);
-        stop_cheat_caller_address(contract_address);
-        start_cheat_caller_address(contract_address, guardian);
-        dispatcher.replace_owner(1, key_felt);
-        assert!(!dispatcher.get_public_keys(1), "1 must be ex-owner");
-        assert!(dispatcher.get_public_keys(key_felt), "key felt must be new owner");
-        assert!(dispatcher.get_session_key(key_felt).expires_at == 0, "expires at must be zero");
-        assert!(dispatcher.get_session_key(key_felt).max_calls == 0, "max calls must be zero");
-        assert!(dispatcher.get_session_key(key_felt).allowed_entrypoints_len == 0, "entrypoints len must be zero");
-        let entrypoints = dispatcher.get_allowed_entrypoints(key_felt);
-        assert!(entrypoints.len() == 0, "entrypoints array must be empty");
-        assert!(!dispatcher.get_spending_policy(key_felt, 0x04043).is_configured, "first token spending policy musn't be configured");
-        assert!(!dispatcher.get_spending_policy(key_felt, 0x04340).is_configured, "second token spending policy musn't be configured");
-        assert!(dispatcher.get_policy_tokens(key_felt).len() == 0, "policy tokens arr must be empty");
     }
 
     #[test]

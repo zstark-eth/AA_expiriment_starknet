@@ -47,6 +47,7 @@ use super::types::{
        fn get_active_recovery_id(self: @TState) -> u64;
        fn get_recovery_proposal(self: @TState, proposal_id: u64) -> RecoveryProposal;
        fn get_guardians_arr(self: @TState) -> Array<ContractAddress>;
+       fn get_is_guardian(self: @TState, address: ContractAddress) -> bool;
        fn get_recovery_count(self: @TState) -> u64;
 
        fn add_session_key(ref self: TState, key: felt252, expires_at: u64, max_calls: u32, allowed_entrypoints: Array<SessionEntrypoint>);

@@ -31,7 +31,6 @@ pub use interfaces::{
 
 #[starknet::contract(account)]
 pub mod AA {
-    use crate::IAccountManagement;
     use super::outside_execution_hash;
     use starknet::get_tx_info;
     use starknet::event::EventEmitter;
@@ -81,7 +80,7 @@ pub mod AA {
 
     #[event]
     #[derive(Drop, starknet::Event)]
-    enum Event{
+    pub enum Event{
         OwnerAdded: OwnerAdded,
         OwnerRemoved: OwnerRemoved,
         RecoveryProposed: RecoveryProposed,
@@ -434,8 +433,10 @@ pub mod AA {
             assert!(new_threshold > 0 && new_threshold <= owners_len, "Invalid threshold num");
             assert!(self.guardians.entry(get_caller_address()).read(), "Only guardians call allowed");
             assert!(self.active_recovery_id.read() == 0, "Recovery must not be active");   
+
             let now = get_block_timestamp();
             let new_count = self.recovery_count.read()+ 1;
+            
             if(old_pub_key == 0 && new_pub_key == 0){
                 // only threshold
                 assert!(new_threshold != self.threshold.read(), "New threshold mustn't be equal to old threshold");
@@ -564,20 +565,20 @@ pub mod AA {
     
         fn __validate__(ref self: ContractState, calls: Array<Call>) -> felt252 {
             assert!(starknet::get_caller_address() == Zero::zero(), "Only protocol call allowed");
-            assert!(calls.len() > 0, "Empty calls array");
             let tx_info = starknet::get_tx_info().unbox();
             let tx_hash = tx_info.transaction_hash;
             let signature = tx_info.signature;
-
+            
             let valid_count = self.count_valid_signatures(tx_hash, signature);
-
+            
             // multisig
             if(valid_count >= self.threshold.read()){
                 return starknet::VALIDATED;
             }
             
+            assert!(calls.len() > 0, "Empty calls array");
             assert!(signature.len() == 3, "Invalid signature length");
-
+            
             //session_key
             let key_felt = *signature.at(0);
             assert!(!self.public_keys.entry(key_felt).read(), "owner key can't be used as session key");
@@ -733,7 +734,7 @@ pub mod AA {
          }
 
          fn cancel_recovery(ref self: ContractState, proposal_id: u64){
-            self.cancel_recovery(proposal_id);
+            self.cancel_recovery_internal(proposal_id);
          }
 
          fn execute_recovery(ref self: ContractState, proposal_id: u64){
@@ -757,6 +758,10 @@ pub mod AA {
                 arr.append(self.guardians_arr.at(i).read());
             }
             return arr;
+         }
+
+         fn get_is_guardian(self: @ContractState, address: ContractAddress) -> bool{
+            self.guardians.entry(address).read()
          }
 
          fn get_recovery_count(self: @ContractState) -> u64{
